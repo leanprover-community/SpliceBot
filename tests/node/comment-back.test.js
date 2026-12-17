@@ -288,3 +288,39 @@ test('buildCallbackCommentPayload reports a trigger-context error verbatim', () 
   assert.match(payload.body, /PR #42 has changed since the commit this comment is attached to/);
   assert.match(payload.body, /Failed step\(s\): Read trigger comment and PR\./);
 });
+
+test('buildCallbackCommentPayload points at the post-splice hook when it failed', () => {
+  const payload = buildCallbackCommentPayload({
+    originalPrNumber: 42,
+    reviewCommentId: 7,
+    repoFull: 'leanprover-community/SpliceBot',
+    filePath: 'src/Foo.lean',
+    applyFailed: false,
+    noChanges: false,
+    automatedPrNumber: '',
+    baseRef: 'master',
+    headRef: 'feature',
+    headLabel: 'author:feature',
+    runUrl: 'https://example.test/run',
+    tokenSource: 'inputs.token',
+    branchTokenSource: 'inputs.branch_token',
+    authzOutcome: 'success',
+    authzDecision: 'allow',
+    authzReason: '',
+    authzDetails: '',
+    authzTokenSource: 'inputs.authz_token',
+    forkOwner: '',
+    forkOwnerType: '',
+    outcomes: [
+      ['Stage file changes', 'success'],
+      ['Run post-splice hook', 'failure'],
+      ['Validate create-pull-request inputs', 'skipped'],
+      ['Create Pull Request', 'skipped'],
+    ],
+  });
+
+  assert.match(payload.body, /\*\*Failed to create split PR\*\*/);
+  assert.match(payload.body, /Failed step\(s\): Run post-splice hook\./);
+  assert.match(payload.body, /`post_splice_run` workflow input\) failed, or was not run because the spliced file is a symlink or a submodule, so no split PR was opened/);
+  assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
+});

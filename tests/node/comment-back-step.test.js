@@ -151,6 +151,7 @@ test('collectStepOutcomes builds labeled outcomes from env vars', () => {
     BRIDGE_OUTCOME: 'success',
     TRIGGER_CONTEXT_OUTCOME: 'success',
     CHECKOUT_BASE_OUTCOME: 'failure',
+    POST_SPLICE_RUN_OUTCOME: 'skipped',
     CPR_OUTCOME: 'cancelled',
   }), [
     ['Consume bridge artifact', 'success'],
@@ -160,6 +161,7 @@ test('collectStepOutcomes builds labeled outcomes from env vars', () => {
     ['Check out BASE', 'failure'],
     ['Check out HEAD', ''],
     ['Stage file changes', ''],
+    ['Run post-splice hook', 'skipped'],
     ['Validate create-pull-request inputs', ''],
     ['Create Pull Request', 'cancelled'],
     ['Apply label to split PR', ''],

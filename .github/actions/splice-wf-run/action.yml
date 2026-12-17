@@ -69,6 +69,20 @@ inputs:
     description: Optional token used only to push PR branches
     required: false
     default: ''
+  post_splice_run:
+    description: >
+      Optional bash script run in the base checkout after the spliced file's changes have been
+      staged and before the split PR is created, with the flags GitHub uses for `run:` steps
+      (-e -o pipefail). It gets SPLICE_FILE_PATH, SPLICE_FILE_STATUS (git's status letter for the
+      file: A, M, D or T), SPLICE_FILE_MODE (100644, 100755, or 000000 if deleted),
+      SPLICE_BASE_REF, SPLICE_HEAD_SHA and SPLICE_PR_NUMBER. Every change it leaves in the base
+      checkout (except gitignored files) is committed together with the spliced file; it must not
+      commit or switch branches itself. If it fails, no split PR is opened, and the same happens
+      when the spliced file is a symlink or a submodule, for which it never runs. It runs in the
+      privileged job and must treat the checkout's files and the file's path as data written by
+      an attacker: see the README's Security Model.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -242,6 +256,46 @@ runs:
           exit 0
         fi
 
+        # For the post-splice hook: the file's status (A, M, D or T) and its new mode
+        # (000000 if deleted), from a raw diff line such as
+        # ":000000 100644 0000000 1234567 A<TAB>path". The pathspec is literal so that it
+        # names exactly the spliced file.
+        FILE_RAW="$(git diff --cached --raw -- ":(literal)${FILE_PATH}" | head -n1 | cut -f1)"
+        FILE_MODE="$(printf '%s' "${FILE_RAW}" | cut -d' ' -f2)"
+        FILE_STATUS="$(printf '%s' "${FILE_RAW}" | cut -d' ' -f5)"
+        echo "FILE_STATUS=${FILE_STATUS}" | tee -a "$GITHUB_OUTPUT"
+        echo "FILE_MODE=${FILE_MODE}" | tee -a "$GITHUB_OUTPUT"
+
+    # Runs the consumer's post_splice_run script. The script is passed through env and run
+    # with `bash -c`, never interpolated into this step, and with -e -o pipefail as in a
+    # `run:` step. A failure here skips PR creation: create-pull-request commits everything
+    # left in base/, so a half-finished hook must not get that far.
+    # The hook is refused unless the spliced file is a regular file or was deleted: the PR
+    # author can make it a symlink to anywhere on the runner, and a hook that reads or writes
+    # the file would follow it out of the checkout.
+    - name: Run post-splice hook
+      if: inputs.post_splice_run != '' && steps.trigger_context.outputs.file_path != '' && steps.authorize_commenter.outcome == 'success' && steps.resolve_trigger_command.outcome == 'success' && steps.branch_and_copy.outputs.NO_CHANGES != 'true' && steps.branch_and_copy.outputs.APPLY_FAILED != 'true'
+      id: post_splice_run
+      shell: bash
+      env:
+        POST_SPLICE_RUN: ${{ inputs.post_splice_run }}
+        SPLICE_FILE_PATH: ${{ steps.trigger_context.outputs.file_path }}
+        SPLICE_FILE_STATUS: ${{ steps.branch_and_copy.outputs.FILE_STATUS }}
+        SPLICE_FILE_MODE: ${{ steps.branch_and_copy.outputs.FILE_MODE }}
+        SPLICE_BASE_REF: ${{ steps.trigger_context.outputs.base_ref }}
+        SPLICE_HEAD_SHA: ${{ steps.trigger_context.outputs.head_sha }}
+        SPLICE_PR_NUMBER: ${{ steps.trigger_context.outputs.pr_number }}
+      run: |
+        case "${SPLICE_FILE_MODE}" in
+          100644|100755|000000) ;;
+          *)
+            echo "::error::Not running post_splice_run: the spliced file is not a regular file (git mode '${SPLICE_FILE_MODE}'), for example a symlink or a submodule."
+            exit 1
+            ;;
+        esac
+        cd base
+        bash --noprofile --norc -eo pipefail -c "${POST_SPLICE_RUN}"
+
     - name: Validate create-pull-request inputs
       if: steps.trigger_context.outputs.file_path != '' && steps.authorize_commenter.outcome == 'success' && steps.resolve_trigger_command.outcome == 'success' && steps.branch_and_copy.outputs.NO_CHANGES != 'true' && steps.branch_and_copy.outputs.APPLY_FAILED != 'true'
       id: validate_cpr_inputs
@@ -381,6 +435,7 @@ runs:
         CHECKOUT_HEAD_OUTCOME: ${{ steps.checkout_head.outcome }}
         AUTHORIZE_COMMENTER_OUTCOME: ${{ steps.authorize_commenter.outcome }}
         BRANCH_AND_COPY_OUTCOME: ${{ steps.branch_and_copy.outcome }}
+        POST_SPLICE_RUN_OUTCOME: ${{ steps.post_splice_run.outcome }}
         VALIDATE_CPR_INPUTS_OUTCOME: ${{ steps.validate_cpr_inputs.outcome }}
         CPR_OUTCOME: ${{ steps.cpr.outcome }}
         APPLY_LABEL_OUTCOME: ${{ steps.apply_label.outcome }}
