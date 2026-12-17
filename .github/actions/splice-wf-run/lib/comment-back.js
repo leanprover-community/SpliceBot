@@ -117,7 +117,7 @@ function buildCommentBody({
     ];
   } else if (otherPaths) {
     title = 'Cannot split this file';
-    bodyIntro = `Coulddn't split **${filePath}**: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file. No split PR was opened.`;
+    bodyIntro = `Couldn't split **${filePath}**: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file. No split PR was opened.`;
     adviceLines = ['Split this change by hand. The "Stage file changes" logs list the paths it would change.'];
   } else if (triggerMode === 'label' && automatedPrNumber && labelApplyFailed && commentPostFailed) {
     title = 'Failed to apply label and post comment';
