@@ -361,7 +361,7 @@ test('buildCallbackCommentPayload says why a split that would change other paths
   const payload = stageFailurePayload(true);
 
   assert.match(payload.body, /^\*\*Cannot split this file\*\*/);
-  assert.match(payload.body, /I didn't split \*\*src\/Foo\.lean\*\*: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file\. No split PR was opened\./);
+  assert.match(payload.body, /Couldn't split \*\*src\/Foo\.lean\*\*: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file\. No split PR was opened\./);
   assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
   assert.match(payload.body, /- Split this change by hand\. The "Stage file changes" logs list the paths it would change\./);
   assert.doesNotMatch(payload.body, /retry after rebasing/);
