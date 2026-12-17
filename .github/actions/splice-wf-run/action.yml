@@ -235,8 +235,11 @@ runs:
           exit 0
         fi
 
+        # The pathspec is literal, since the path may contain glob characters (*, ?, [) or
+        # start with ':'. A literal pathspec still matches everything under a directory of
+        # that name, which the check after applying refuses.
         PATCH_FILE="../splice-file.patch"
-        git diff --binary --no-color "${MERGE_BASE}" "${HEAD_COMMIT}" -- "${FILE_PATH}" > "${PATCH_FILE}"
+        git diff --binary --no-color "${MERGE_BASE}" "${HEAD_COMMIT}" -- ":(literal)${FILE_PATH}" > "${PATCH_FILE}"
 
         if [ ! -s "${PATCH_FILE}" ]; then
           echo "No patch content for ${FILE_PATH} from ${MERGE_BASE}..${HEAD_COMMIT}"
@@ -256,10 +259,23 @@ runs:
           exit 0
         fi
 
+        # The split must change only FILE_PATH. When the PR turns the file into a directory
+        # of the same name, or a directory into the file, the patch also has the paths under
+        # that directory, and a symlink among them would reach base/ unseen by the post-splice
+        # hook's symlink check. -z keeps names byte-exact, and --no-renames lists both sides
+        # of a rename, which would otherwise show only as the path it was renamed to.
+        STAGED_PATHS="../splice-staged-paths"
+        git diff --cached --no-renames --name-only -z > "${STAGED_PATHS}"
+        if ! printf '%s\0' "${FILE_PATH}" | cmp -s - "${STAGED_PATHS}"; then
+          echo "::error::Not splitting: the change to this file also changes other paths, for example because the PR turns the file into a directory of the same name. Split it by hand."
+          echo "Staged changes for ${FILE_PATH}:"
+          git diff --cached --no-renames --name-status
+          exit 1
+        fi
+
         # For the post-splice hook: the file's status (A, M, D or T) and its new mode
         # (000000 if deleted), from a raw diff line such as
-        # ":000000 100644 0000000 1234567 A<TAB>path". The pathspec is literal so that it
-        # names exactly the spliced file.
+        # ":000000 100644 0000000 1234567 A<TAB>path". FILE_PATH is the only staged path.
         FILE_RAW="$(git diff --cached --raw -- ":(literal)${FILE_PATH}" | head -n1 | cut -f1)"
         FILE_MODE="$(printf '%s' "${FILE_RAW}" | cut -d' ' -f2)"
         FILE_STATUS="$(printf '%s' "${FILE_RAW}" | cut -d' ' -f5)"

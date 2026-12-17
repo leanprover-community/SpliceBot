@@ -164,6 +164,7 @@ function buildCommentBody({
     }
     if (failedStepNames.includes('Stage file changes')) {
       adviceLines.push('Inspect the "Stage file changes" logs for git fetch/apply errors and retry after rebasing if needed.');
+      adviceLines.push('The step also fails, and no split PR is opened, when the change to this file would change other paths too, for example because the PR turns the file into a directory of the same name. Split such a file by hand.');
     }
     if (failedStepNames.includes('Run post-splice hook')) {
       adviceLines.push('The post-splice hook (the `post_splice_run` workflow input) failed, or was not run because the spliced file is a symlink or a submodule, so no split PR was opened. Inspect the "Run post-splice hook" logs, then fix the script or split the file by hand.');

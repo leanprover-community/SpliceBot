@@ -324,3 +324,41 @@ test('buildCallbackCommentPayload points at the post-splice hook when it failed'
   assert.match(payload.body, /`post_splice_run` workflow input\) failed, or was not run because the spliced file is a symlink or a submodule, so no split PR was opened/);
   assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
 });
+
+test('buildCallbackCommentPayload explains a failed stage step', () => {
+  const payload = buildCallbackCommentPayload({
+    originalPrNumber: 42,
+    reviewCommentId: 7,
+    repoFull: 'leanprover-community/SpliceBot',
+    filePath: 'src/Foo.lean',
+    applyFailed: false,
+    noChanges: false,
+    automatedPrNumber: '',
+    baseRef: 'master',
+    headRef: 'feature',
+    headLabel: 'author:feature',
+    runUrl: 'https://example.test/run',
+    tokenSource: 'inputs.token',
+    branchTokenSource: 'inputs.branch_token',
+    authzOutcome: 'success',
+    authzDecision: 'allow',
+    authzReason: '',
+    authzDetails: '',
+    authzTokenSource: 'inputs.authz_token',
+    forkOwner: '',
+    forkOwnerType: '',
+    outcomes: [
+      ['Stage file changes', 'failure'],
+      ['Run post-splice hook', 'skipped'],
+      ['Validate create-pull-request inputs', 'skipped'],
+      ['Create Pull Request', 'skipped'],
+    ],
+  });
+
+  assert.match(payload.body, /\*\*Failed to create split PR\*\*/);
+  assert.match(payload.body, /I couldn't create a split PR for \*\*src\/Foo\.lean\*\*\./);
+  assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
+  assert.match(payload.body, /Inspect the "Stage file changes" logs for git fetch\/apply errors/);
+  assert.match(payload.body, /when the change to this file would change other paths too, for example because the PR turns the file into a directory of the same name\. Split such a file by hand\./);
+  assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
+});
