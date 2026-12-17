@@ -69,6 +69,15 @@ inputs:
     description: Optional token used only to push PR branches
     required: false
     default: ''
+  post_splice_run:
+    description: >
+      Optional shell commands to run inside the base checkout after the spliced file has been
+      staged, before the PR is created. The working directory is set to the base checkout.
+      The FILE_PATH environment variable is set to the spliced file's path. Any files staged
+      by this script (via `git add`) are included in the split PR's commit. Use this to update
+      generated files that depend on the repository's file listing, such as import aggregators.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -241,6 +250,20 @@ runs:
           echo "NO_CHANGES=true" | tee -a "$GITHUB_OUTPUT"
           exit 0
         fi
+
+    - name: Run post-splice hook
+      if: inputs.post_splice_run != '' && steps.trigger_context.outputs.file_path != '' && steps.authorize_commenter.outcome == 'success' && steps.resolve_trigger_command.outcome == 'success' && steps.branch_and_copy.outputs.NO_CHANGES != 'true' && steps.branch_and_copy.outputs.APPLY_FAILED != 'true'
+      # Use bash without -e/-o pipefail so callers can use tools like `lake exe mk_all`
+      # that signal success via non-zero exit codes (e.g. "N files updated").
+      shell: bash --noprofile --norc {0}
+      env:
+        FILE_PATH: ${{ steps.trigger_context.outputs.file_path }}
+        BASE_REF: ${{ steps.trigger_context.outputs.base_ref }}
+        HEAD_SHA: ${{ steps.trigger_context.outputs.head_sha }}
+        PR_NUMBER: ${{ steps.trigger_context.outputs.pr_number }}
+      run: |
+        cd base
+        ${{ inputs.post_splice_run }}
 
     - name: Validate create-pull-request inputs
       if: steps.trigger_context.outputs.file_path != '' && steps.authorize_commenter.outcome == 'success' && steps.resolve_trigger_command.outcome == 'success' && steps.branch_and_copy.outputs.NO_CHANGES != 'true' && steps.branch_and_copy.outputs.APPLY_FAILED != 'true'
