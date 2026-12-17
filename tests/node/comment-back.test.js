@@ -324,3 +324,55 @@ test('buildCallbackCommentPayload points at the post-splice hook when it failed'
   assert.match(payload.body, /`post_splice_run` workflow input\) failed, or was not run because the spliced file is a symlink or a submodule, so no split PR was opened/);
   assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
 });
+
+function stageFailurePayload(otherPaths) {
+  return buildCallbackCommentPayload({
+    originalPrNumber: 42,
+    reviewCommentId: 7,
+    repoFull: 'leanprover-community/SpliceBot',
+    filePath: 'src/Foo.lean',
+    applyFailed: false,
+    noChanges: false,
+    otherPaths,
+    automatedPrNumber: '',
+    baseRef: 'master',
+    headRef: 'feature',
+    headLabel: 'author:feature',
+    runUrl: 'https://example.test/run',
+    tokenSource: 'inputs.token',
+    branchTokenSource: 'inputs.branch_token',
+    authzOutcome: 'success',
+    authzDecision: 'allow',
+    authzReason: '',
+    authzDetails: '',
+    authzTokenSource: 'inputs.authz_token',
+    forkOwner: '',
+    forkOwnerType: '',
+    outcomes: [
+      ['Stage file changes', 'failure'],
+      ['Run post-splice hook', 'skipped'],
+      ['Validate create-pull-request inputs', 'skipped'],
+      ['Create Pull Request', 'skipped'],
+    ],
+  });
+}
+
+test('buildCallbackCommentPayload says why a split that would change other paths was refused', () => {
+  const payload = stageFailurePayload(true);
+
+  assert.match(payload.body, /^\*\*Cannot split this file\*\*/);
+  assert.match(payload.body, /Couldn't split \*\*src\/Foo\.lean\*\*: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file\. No split PR was opened\./);
+  assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
+  assert.match(payload.body, /- Split this change by hand\. The "Stage file changes" logs list the paths it would change\./);
+  assert.doesNotMatch(payload.body, /retry after rebasing/);
+  assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
+});
+
+test('buildCallbackCommentPayload keeps the git advice for other stage failures', () => {
+  const payload = stageFailurePayload(false);
+
+  assert.match(payload.body, /\*\*Failed to create split PR\*\*/);
+  assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
+  assert.match(payload.body, /Inspect the "Stage file changes" logs for git fetch\/apply errors and retry after rebasing if needed\./);
+  assert.doesNotMatch(payload.body, /other paths/);
+});

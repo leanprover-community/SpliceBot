@@ -388,6 +388,7 @@ GitHub runs `pull_request_review_comment` workflows from the PR's merge commit, 
 - The commenter, the PR author, the PR number, the file path, the comment body, and the PR's head repository and branch all come from those verified values.
 - The split is taken from the commit the comment was made on, and only while that commit is still the PR's head. A push after the comment therefore cannot change what gets split.
 - File paths containing control or line-break characters are refused.
+- Only the change to the file the comment is on is taken from the PR, though a [`post_splice_run`](#post-splice-hook) hook may edit other files. If applying that change would change any other path, for example because the PR turns the file into a directory of the same name, the split is refused.
 - The base repository is the repository the `workflow_run` workflow runs in.
 - `base_ref`, `committer` and `author` are `splice-wf-run` inputs. The trigger workflow still accepts its old inputs with these names, but they are ignored.
 
@@ -511,6 +512,7 @@ References:
 | Split PR created but CI did not run | Main `token` resolved to `github.token` | Use PAT/app token for `token` |
 | `push_to_fork` failed | Branch push credential lacks fork write/workflow permissions | Provide `branch_token` (or branch app creds) with required permissions on the fork |
 | `Could not apply patch cleanly` | PR branch diverged from base | Rebase/merge base into source branch and re-trigger |
+| `Cannot split this file`, saying that applying its change would also change other paths | The PR turns the file into a directory of the same name, or a directory into the file, so its change also adds or deletes the paths under that directory | Split the file by hand; no split PR was opened |
 | `Failed to create split PR` with failed step `Run post-splice hook` | The `post_splice_run` script exited non-zero, or the hook was not run because the spliced file is a symlink or a submodule | Fix the script using the step's logs, then re-trigger, or split the file by hand; no split PR was opened |
 
 ***
