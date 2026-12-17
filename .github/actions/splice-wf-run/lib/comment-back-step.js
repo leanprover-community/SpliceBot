@@ -10,6 +10,7 @@ function collectStepOutcomes(env = process.env) {
     ['Check out BASE', env.CHECKOUT_BASE_OUTCOME || ''],
     ['Check out HEAD', env.CHECKOUT_HEAD_OUTCOME || ''],
     ['Stage file changes', env.BRANCH_AND_COPY_OUTCOME || ''],
+    ['Run post-splice hook', env.POST_SPLICE_RUN_OUTCOME || ''],
     ['Validate create-pull-request inputs', env.VALIDATE_CPR_INPUTS_OUTCOME || ''],
     ['Create Pull Request', env.CPR_OUTCOME || ''],
     ['Apply label to split PR', env.APPLY_LABEL_OUTCOME || ''],

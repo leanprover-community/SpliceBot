@@ -161,6 +161,38 @@ Example matching mathlib's commit-style title convention (`<kind>(<scope>): <sub
 
 This produces titles like `chore(Algebra/Group/Defs): automated extraction from #12345`.
 
+## Post-splice hook
+
+Some files only work together with an edit elsewhere, for example a new module that must also be listed in an index file. The `post_splice_run` input is a bash script that makes such edits before the split PR is opened. Read the [Security Model](#post_splice_run-runs-with-the-jobs-privileges) first: the script runs in the privileged job.
+
+- It runs only when the split has changes to commit, in the base checkout: the base branch with the spliced file's changes staged.
+- It runs as `bash --noprofile --norc -eo pipefail -c "$script"`, the flags GitHub uses for `run:` steps, so a failing command fails it.
+- It gets these environment variables:
+  - `SPLICE_FILE_PATH`: the spliced file's path.
+  - `SPLICE_FILE_STATUS`: git's status letter for that file: `A` (added), `M` (modified), `D` (deleted) or `T` (type changed).
+  - `SPLICE_FILE_MODE`: the file's git mode after the split: `100644`, `100755`, or `000000` if it was deleted.
+  - `SPLICE_BASE_REF`: the split PR's base branch.
+  - `SPLICE_HEAD_SHA`: the commit the file was split from.
+  - `SPLICE_PR_NUMBER`: the original PR's number.
+- Every change it leaves in the base checkout, except gitignored files, is committed together with the spliced file, so it doesn't need `git add`. It must not commit or switch branches itself.
+- If it fails, no split PR is opened, and the comment back names the failed step.
+- It never runs when the split makes the file a symlink or a submodule. That split fails the same way.
+
+Example keeping `index.txt`, a sorted list of the files under `src/`, in sync when a split adds or deletes one:
+
+```yaml
+      - uses: leanprover-community/SpliceBot/.github/actions/splice-wf-run@master
+        with:
+          source_workflow: ${{ github.event.workflow_run.name }}
+          post_splice_run: |
+            case "$SPLICE_FILE_STATUS" in A|D) ;; *) exit 0 ;; esac
+            case "$SPLICE_FILE_PATH" in src/*) ;; *) exit 0 ;; esac
+            { grep -vxF -- "$SPLICE_FILE_PATH" index.txt || true
+              if [ "$SPLICE_FILE_STATUS" = A ]; then printf '%s\n' "$SPLICE_FILE_PATH"; fi
+            } | LC_ALL=C sort > index.txt.new
+            mv index.txt.new index.txt
+```
+
 ## Configured label commands
 
 When a trigger line is `splice-bot <keyword> [args]`, SpliceBot checks `label_commands` in the `splice-wf-run` action before running the default split-PR flow.
@@ -361,6 +393,16 @@ GitHub runs `pull_request_review_comment` workflows from the PR's merge commit, 
 
 A forged artifact can at most point the run at another recent review comment by the same user, which that user could have triggered directly. Anything else fails verification, and the run stops without commenting anywhere.
 
+## `post_splice_run` runs with the job's privileges
+
+The [post-splice hook](#post-splice-hook) runs in the privileged job, so it can use everything the job holds. That includes the `token` that checkout leaves configured for git in the base checkout, and, when the job has `id-token: write`, the variables for requesting an OIDC token.
+
+Treat the spliced file and its path as written by an attacker, whoever triggers the split. The PR's author wrote them, and a reviewer who splits a file doesn't check every byte of it. Who can trigger a split at all depends on the [authorization inputs](#authorization-model). On the defaults (`min_repo_permission: anyone`), any GitHub user can, on any file of any PR. So:
+
+- Never run anything from the base checkout. The spliced file can be any file the PR changes, including build scripts, dependency manifests and toolchain files. So build tools, package managers, test runners and scripts kept in the repository may read or run the PR author's file. Write the script in the workflow file itself, or run it from a separate checkout of your default branch.
+- `SPLICE_FILE_PATH` can contain any character except control characters and line breaks, including spaces, quotes, `$`, `;`, `|`, `*` and `[`. Always quote it. Never put it, or anything derived from it, into a `sed` or `awk` program, a regular expression or `eval`. If you need it in such a place, first check it against a pattern of allowed characters, and fail if it doesn't match.
+- splice-bot runs the hook only when the spliced file is a regular file or was deleted. A PR could otherwise make it a symlink to anywhere on the runner, and reading or writing the file would then read or change what the link points to.
+
 ***
 
 # Token Matrix
@@ -418,6 +460,7 @@ Its `base_ref`, `committer` and `author` inputs are still accepted so existing c
 | `token` | string | No | `''` | Main API token for artifact download, verification, checkout, and PR operations. Falls back to `github.token`. |
 | `authz_token` | string | No | `''` | Optional auth-check token for collaborator/team authorization lookups. Falls back to `token`, then `github.token`, but `allowed_teams` should use an explicit token with org-membership read access. |
 | `branch_token` | string | No | `''` | Optional branch push token for `push_to_fork` mode. Falls back to `token`, then `github.token`, but fork mode should use an explicit token with write access to the fork. |
+| `post_splice_run` | string | No | `''` | Optional bash script run in the base checkout after the spliced file is staged and before the split PR is created. Everything it changes is committed with the file; if it fails, no PR is opened. It runs in the privileged job, and it must treat the checkout and the file's path as written by an attacker: see [Post-splice hook](#post-splice-hook) and the [Security Model](#post_splice_run-runs-with-the-jobs-privileges). |
 
 Sensitive values should be passed through action inputs using workflow secrets when you do not want to rely on `github.token`, for example `token: ${{ secrets.SPLICE_BOT_TOKEN }}`.
 Test-only internal inputs such as `bridge_override_json` are intentionally undocumented outside the local test harness context and may change without notice.
@@ -468,6 +511,7 @@ References:
 | Split PR created but CI did not run | Main `token` resolved to `github.token` | Use PAT/app token for `token` |
 | `push_to_fork` failed | Branch push credential lacks fork write/workflow permissions | Provide `branch_token` (or branch app creds) with required permissions on the fork |
 | `Could not apply patch cleanly` | PR branch diverged from base | Rebase/merge base into source branch and re-trigger |
+| `Failed to create split PR` with failed step `Run post-splice hook` | The `post_splice_run` script exited non-zero, or the hook was not run because the spliced file is a symlink or a submodule | Fix the script using the step's logs, then re-trigger, or split the file by hand; no split PR was opened |
 
 ***
 

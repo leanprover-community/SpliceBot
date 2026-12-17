@@ -165,6 +165,9 @@ function buildCommentBody({
     if (failedStepNames.includes('Stage file changes')) {
       adviceLines.push('Inspect the "Stage file changes" logs for git fetch/apply errors and retry after rebasing if needed.');
     }
+    if (failedStepNames.includes('Run post-splice hook')) {
+      adviceLines.push('The post-splice hook (the `post_splice_run` workflow input) failed, or was not run because the spliced file is a symlink or a submodule, so no split PR was opened. Inspect the "Run post-splice hook" logs, then fix the script or split the file by hand.');
+    }
     if (failedStepNames.includes('Validate create-pull-request inputs')) {
       adviceLines.push('Fix invalid `create-pull-request` inputs reported in the validation step logs (for example `push_to_fork`, `maintainer_can_modify`, the `pr_title` template, fork owner lookup, author/committer format, or generated branch name).');
     }

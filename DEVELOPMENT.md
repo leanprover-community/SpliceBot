@@ -129,3 +129,5 @@ Each job feeds the action a canned `bridge_override_json` and asserts (in-workfl
 Because `outcome == failure` alone cannot tell whether a job failed at the stage its name claims or died earlier, `run_act_smoke.sh` also checks `tests/actions/workflows/splice_action_harness.expected`.
 That file lists `<job-name> :: <log marker>` pairs; the runner asserts each marker appears on a log line tagged with that job (act prefixes every line with the job name), which pins each job to the stage it is meant to exercise.
 Most jobs fail without network access (bad bridge data, unauthorized commenter, invalid label config); the cases whose names say they reach the split flow intentionally proceed until they fail checking out a nonexistent base repository.
+So no harness reaches the steps after the checkouts ("Stage file changes", "Run post-splice hook", "Create Pull Request").
+When changing the stage or hook steps, run their `run:` scripts by hand against scratch git repositories: a `base/` clone of a scratch origin and a `head/` with the PR's commit next to it, as the action lays them out.
