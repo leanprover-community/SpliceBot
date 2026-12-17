@@ -220,3 +220,49 @@ test('comment-back step reports a failed split-PR comment from step env vars', a
   assert.match(replyCalls[0].body, /\*\*Failed to post comment on split PR\*\*/);
   assert.match(replyCalls[0].body, /Resource not accessible by integration/);
 });
+
+test('comment-back step reports a split refused for changing other paths from step env vars', async () => {
+  const replyCalls = [];
+  const github = {
+    rest: {
+      pulls: {
+        createReplyForReviewComment: async (payload) => {
+          replyCalls.push(payload);
+        },
+      },
+      issues: {
+        createComment: async () => {
+          throw new Error('should not be called');
+        },
+      },
+    },
+  };
+
+  await runCommentBackStep({
+    core: {
+      info: () => {},
+      warning: () => {},
+    },
+    github,
+    env: {
+      ORIGINAL_PR_NUMBER: '42',
+      REVIEW_COMMENT_ID: '7',
+      REPO_FULL: 'leanprover-community/SpliceBot',
+      FILE_PATH: 'src/Foo.lean',
+      OTHER_PATHS: 'true',
+      BASE_REF: 'master',
+      HEAD_REF: 'feature',
+      HEAD_LABEL: 'author:feature',
+      RUN_URL: 'https://example.test/run',
+      AUTHZ_OUTCOME: 'success',
+      AUTHZ_DECISION: 'allow',
+      BRANCH_AND_COPY_OUTCOME: 'failure',
+      POST_SPLICE_RUN_OUTCOME: 'skipped',
+      CPR_OUTCOME: 'skipped',
+    },
+  });
+
+  assert.equal(replyCalls.length, 1);
+  assert.match(replyCalls[0].body, /^\*\*Cannot split this file\*\*/);
+  assert.match(replyCalls[0].body, /Failed step\(s\): Stage file changes\./);
+});

@@ -325,14 +325,15 @@ test('buildCallbackCommentPayload points at the post-splice hook when it failed'
   assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
 });
 
-test('buildCallbackCommentPayload explains a failed stage step', () => {
-  const payload = buildCallbackCommentPayload({
+function stageFailurePayload(otherPaths) {
+  return buildCallbackCommentPayload({
     originalPrNumber: 42,
     reviewCommentId: 7,
     repoFull: 'leanprover-community/SpliceBot',
     filePath: 'src/Foo.lean',
     applyFailed: false,
     noChanges: false,
+    otherPaths,
     automatedPrNumber: '',
     baseRef: 'master',
     headRef: 'feature',
@@ -354,11 +355,24 @@ test('buildCallbackCommentPayload explains a failed stage step', () => {
       ['Create Pull Request', 'skipped'],
     ],
   });
+}
+
+test('buildCallbackCommentPayload says why a split that would change other paths was refused', () => {
+  const payload = stageFailurePayload(true);
+
+  assert.match(payload.body, /^\*\*Cannot split this file\*\*/);
+  assert.match(payload.body, /I didn't split \*\*src\/Foo\.lean\*\*: applying its change would also change other paths, for example because the PR turns the file into a directory of the same name, or a directory into the file\. No split PR was opened\./);
+  assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
+  assert.match(payload.body, /- Split this change by hand\. The "Stage file changes" logs list the paths it would change\./);
+  assert.doesNotMatch(payload.body, /retry after rebasing/);
+  assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
+});
+
+test('buildCallbackCommentPayload keeps the git advice for other stage failures', () => {
+  const payload = stageFailurePayload(false);
 
   assert.match(payload.body, /\*\*Failed to create split PR\*\*/);
-  assert.match(payload.body, /I couldn't create a split PR for \*\*src\/Foo\.lean\*\*\./);
   assert.match(payload.body, /Failed step\(s\): Stage file changes\./);
-  assert.match(payload.body, /Inspect the "Stage file changes" logs for git fetch\/apply errors/);
-  assert.match(payload.body, /when the change to this file would change other paths too, for example because the PR turns the file into a directory of the same name\. Split such a file by hand\./);
-  assert.doesNotMatch(payload.body, /Open the run logs and retry after fixing the reported step failure\./);
+  assert.match(payload.body, /Inspect the "Stage file changes" logs for git fetch\/apply errors and retry after rebasing if needed\./);
+  assert.doesNotMatch(payload.body, /other paths/);
 });

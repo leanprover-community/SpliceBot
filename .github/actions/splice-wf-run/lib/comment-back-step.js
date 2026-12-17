@@ -39,6 +39,7 @@ module.exports = async function runCommentBackStep({ core, github, env = process
     filePath: env.FILE_PATH || '',
     applyFailed: env.APPLY_FAILED === 'true',
     noChanges: env.NO_CHANGES === 'true',
+    otherPaths: env.OTHER_PATHS === 'true',
     automatedPrNumber: env.AUTOMATED_PR_NUMBER || '',
     baseRef: env.BASE_REF || '',
     headRef: env.HEAD_REF || '',

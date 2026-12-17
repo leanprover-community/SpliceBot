@@ -264,12 +264,15 @@ runs:
         # that directory, and a symlink among them would reach base/ unseen by the post-splice
         # hook's symlink check. -z keeps names byte-exact, and --no-renames lists both sides
         # of a rename, which would otherwise show only as the path it was renamed to.
+        # The step fails, so that every later step but the comment back skips; OTHER_PATHS
+        # only tells the comment back why.
         STAGED_PATHS="../splice-staged-paths"
         git diff --cached --no-renames --name-only -z > "${STAGED_PATHS}"
         if ! printf '%s\0' "${FILE_PATH}" | cmp -s - "${STAGED_PATHS}"; then
           echo "::error::Not splitting: the change to this file also changes other paths, for example because the PR turns the file into a directory of the same name. Split it by hand."
           echo "Staged changes for ${FILE_PATH}:"
           git diff --cached --no-renames --name-status
+          echo "OTHER_PATHS=true" | tee -a "$GITHUB_OUTPUT"
           exit 1
         fi
 
@@ -424,6 +427,7 @@ runs:
         FILE_PATH: ${{ steps.trigger_context.outputs.file_path }}
         APPLY_FAILED: ${{ steps.branch_and_copy.outputs.APPLY_FAILED }}
         NO_CHANGES: ${{ steps.branch_and_copy.outputs.NO_CHANGES }}
+        OTHER_PATHS: ${{ steps.branch_and_copy.outputs.OTHER_PATHS }}
         AUTOMATED_PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
         BASE_REF: ${{ steps.trigger_context.outputs.base_ref }}
         HEAD_REF: ${{ steps.trigger_context.outputs.head_ref }}
